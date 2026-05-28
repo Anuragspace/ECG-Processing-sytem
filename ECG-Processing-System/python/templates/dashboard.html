@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>ECG Processing Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            text-align: center;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 30px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 10px 20px;
+            background: #667eea;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #764ba2;
+        }
+        
+        .results {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin-top: 30px;
+        }
+        
+        .result-card {
+            background: #f8f9fa;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+        }
+        
+        .result-card h3 {
+            color: #667eea;
+            margin-bottom: 15px;
+        }
+        
+        .metric {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+        }
+        
+        .metric label {
+            font-weight: 600;
+            color: #555;
+        }
+        
+        .metric value {
+            color: #333;
+        }
+        
+        .plot {
+            width: 100%;
+            margin-top: 20px;
+            border-radius: 5px;
+        }
+        
+        .alert {
+            padding: 15px;
+            background: #fff3cd;
+            border: 1px solid #ffc107;
+            border-radius: 5px;
+            color: #856404;
+            margin: 20px 0;
+        }
+        
+        .alert.danger {
+            background: #f8d7da;
+            border-color: #f5c6cb;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🏥 Real-Time ECG Processing Dashboard</h1>
+        
+        <div class="controls">
+            <button onclick="loadECG('normal')">Normal ECG</button>
+            <button onclick="loadECG('pvc')">PVC ECG</button>
+            <button onclick="loadECG('afib')">AFib ECG</button>
+            <button onclick="loadECG('bradycardia')">Bradycardia ECG</button>
+            <button onclick="startMonitoring()" style="background: #e74c3c;">🔴 Live Monitor</button>
+        </div>
+        
+        <div id="alerts"></div>
+        
+        <div class="results" id="results"></div>
+    </div>
+    
+    <script>
+        let monitorInterval;
+
+        async function loadECG(type) {
+            stopMonitoring();
+            const response = await fetch(`/api/load_ecg/${type}`);
+            const data = await response.json();
+            
+            if (data.success) {
+                displayResults(data);
+            } else {
+                alert(data.error);
+            }
+        }
+
+        function startMonitoring() {
+            stopMonitoring();
+            monitorInterval = setInterval(async () => {
+                const response = await fetch('/api/monitor');
+                const data = await response.json();
+                if (data.success) {
+                    displayResults(data);
+                }
+            }, 1000);
+        }
+
+        function stopMonitoring() {
+            if (monitorInterval) {
+                clearInterval(monitorInterval);
+                monitorInterval = null;
+            }
+        }
+        
+        function displayResults(data) {
+            const alertsDiv = document.getElementById('alerts');
+            const resultsDiv = document.getElementById('results');
+            
+            alertsDiv.innerHTML = '';
+            resultsDiv.innerHTML = '';
+            
+            // Show alerts for abnormal ECGs
+            if (data.diagnosis && data.diagnosis !== 'Normal Sinus Rhythm') {
+                const alert = document.createElement('div');
+                alert.className = 'alert danger';
+                alert.innerHTML = `⚠️ <strong>Alert:</strong> ${data.diagnosis} detected!`;
+                alertsDiv.appendChild(alert);
+            } else if (data.type && data.type !== 'normal') {
+                 const alert = document.createElement('div');
+                alert.className = 'alert danger';
+                alert.innerHTML = `⚠️ <strong>Alert:</strong> ${data.label} detected!`;
+                alertsDiv.appendChild(alert);
+            }
+            
+            // Display card
+            const card = document.createElement('div');
+            card.className = 'result-card';
+            card.innerHTML = `
+                <h3>${data.label || data.diagnosis || 'Live Signal'}</h3>
+                <div class="metric">
+                    <label>Heart Rate:</label>
+                    <value>${data.heart_rate.toFixed(1)} bpm</value>
+                </div>
+                <div class="metric">
+                    <label>HRV:</label>
+                    <value>${data.hrv.toFixed(2)} ms</value>
+                </div>
+                <div class="metric">
+                    <label>Confidence:</label>
+                    <value>${(data.confidence ? data.confidence * 100 : 100).toFixed(1)}%</value>
+                </div>
+                <img src="${data.plot}" class="plot">
+            `;
+            resultsDiv.appendChild(card);
+        }
+    </script>
+</body>
+</html>
